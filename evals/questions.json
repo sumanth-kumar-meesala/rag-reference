@@ -1,0 +1,30 @@
+[
+  {
+    "question": "What is Reciprocal Rank Fusion and why does hybrid retrieval use it?",
+    "expectSource": "hybrid-retrieval",
+    "mustInclude": ["rank"]
+  },
+  {
+    "question": "Why is pure vector search not enough on its own?",
+    "expectSource": "hybrid-retrieval"
+  },
+  {
+    "question": "What makes RAG agentic rather than naive?",
+    "expectSource": "agentic-rag",
+    "mustInclude": ["grade"]
+  },
+  {
+    "question": "How does the agent handle a weak first retrieval?",
+    "expectSource": "agentic-rag",
+    "mustInclude": ["rewrite"]
+  },
+  {
+    "question": "Which operator does pgvector use for cosine distance?",
+    "expectSource": "pgvector",
+    "mustInclude": ["<=>"]
+  },
+  {
+    "question": "What is the capital of France?",
+    "mustInclude": ["couldn't find"]
+  }
+]

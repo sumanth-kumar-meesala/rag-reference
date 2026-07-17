@@ -1,0 +1,40 @@
+{
+  "name": "rag-reference",
+  "version": "0.1.0",
+  "description": "Agentic Retrieval-Augmented Generation on LangGraph — hybrid pgvector retrieval, multi-provider models, citations, a UI, and evals. Importable, or run as an API.",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/core/index.ts",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "db:setup": "tsx src/db/setup.ts",
+    "ingest": "tsx src/ingest/cli.ts",
+    "ask": "tsx src/answer/cli.ts",
+    "eval": "tsx src/evals/cli.ts",
+    "dev": "tsx watch src/server.ts",
+    "serve": "tsx src/server.ts",
+    "check": "tsx src/ingest/chunk.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.7",
+    "@langchain/anthropic": "^1.5.1",
+    "@langchain/core": "^1.2.3",
+    "@langchain/google-genai": "^2.2.0",
+    "@langchain/langgraph": "^1.4.8",
+    "@langchain/ollama": "^1.3.0",
+    "@langchain/openai": "^1.5.5",
+    "dotenv": "^16.4.7",
+    "hono": "^4.6.14",
+    "pg": "^8.13.1",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

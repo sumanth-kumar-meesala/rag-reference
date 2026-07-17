@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RAG Reference · Agentic</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      href="https://cdn.jsdelivr.net/npm/daisyui@4.12.24/dist/full.min.css"
+      rel="stylesheet"
+      type="text/css"
+    />
+  </head>
+  <body class="min-h-screen bg-base-200">
+    <div class="mx-auto flex h-screen max-w-3xl flex-col">
+      <!-- header -->
+      <div class="navbar rounded-b-box bg-base-100 shadow">
+        <div class="flex-1">
+          <span class="px-2 text-lg font-semibold">🔎 RAG Reference</span>
+          <span class="badge badge-primary badge-sm">agentic</span>
+        </div>
+        <div class="flex flex-none items-center gap-2">
+          <select id="provider" class="select select-bordered select-sm" title="chat provider"></select>
+          <input id="model" class="input input-bordered input-sm w-40" placeholder="model" title="chat model" />
+        </div>
+      </div>
+
+      <!-- chat log -->
+      <div id="log" class="flex-1 space-y-2 overflow-y-auto p-4">
+        <div class="chat chat-start">
+          <div class="chat-bubble chat-bubble-secondary">
+            Ask a question about your indexed documents. I retrieve, grade the results, rewrite the
+            query if they're weak, then answer with citations.
+          </div>
+        </div>
+      </div>
+
+      <!-- input -->
+      <form id="form" class="flex gap-2 border-t border-base-300 bg-base-100 p-3">
+        <input
+          id="q"
+          class="input input-bordered flex-1"
+          placeholder="Ask a question…"
+          autocomplete="off"
+        />
+        <button id="send" class="btn btn-primary" type="submit">Send</button>
+      </form>
+    </div>
+
+    <script>
+      const log = document.getElementById('log');
+      const form = document.getElementById('form');
+      const q = document.getElementById('q');
+      const send = document.getElementById('send');
+      const providerSel = document.getElementById('provider');
+      const modelInput = document.getElementById('model');
+
+      const STEP_LABEL = {
+        retrieve: 'Retrieving',
+        grade: 'Grading relevance',
+        rewrite: 'Rewriting query',
+        generate: 'Generating answer',
+      };
+
+      // populate provider/model from server config
+      fetch('/api/config')
+        .then((r) => r.json())
+        .then((cfg) => {
+          for (const p of cfg.chatProviders) {
+            const o = document.createElement('option');
+            o.value = o.textContent = p;
+            if (p === cfg.chat.provider) o.selected = true;
+            providerSel.appendChild(o);
+          }
+          modelInput.value = cfg.chat.model;
+        })
+        .catch(() => {});
+
+      const el = (tag, cls, text) => {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text != null) n.textContent = text;
+        return n;
+      };
+
+      function addBubble(side, cls) {
+        const wrap = el('div', `chat ${side}`);
+        const bubble = el('div', `chat-bubble ${cls || ''}`);
+        wrap.appendChild(bubble);
+        log.appendChild(wrap);
+        log.scrollTop = log.scrollHeight;
+        return bubble;
+      }
+
+      function renderSources(bubble, sources) {
+        if (!sources || !sources.length) return;
+        const box = el('div', 'collapse collapse-arrow mt-2 bg-base-100 text-base-content');
+        const toggle = el('input');
+        toggle.type = 'checkbox';
+        const title = el('div', 'collapse-title py-2 text-sm font-medium', `Sources (${sources.length})`);
+        const content = el('div', 'collapse-content space-y-2 text-sm');
+        sources.forEach((s, i) => {
+          const item = el('div', 'border-l-2 border-primary pl-2');
+          item.appendChild(el('div', 'font-semibold', `[${i + 1}] ${s.heading || s.source}`));
+          item.appendChild(el('div', 'opacity-70', s.source));
+          item.appendChild(el('div', 'opacity-90', s.content.slice(0, 240) + (s.content.length > 240 ? '…' : '')));
+          content.appendChild(item);
+        });
+        box.append(toggle, title, content);
+        bubble.appendChild(box);
+      }
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const question = q.value.trim();
+        if (!question) return;
+        q.value = '';
+        send.disabled = true;
+
+        addBubble('chat-end', 'chat-bubble-primary').textContent = question;
+
+        const bubble = addBubble('chat-start');
+        const status = el('div', 'flex items-center gap-2 text-sm opacity-80');
+        status.append(el('span', 'loading loading-dots loading-sm'), el('span', '', 'Thinking…'));
+        bubble.appendChild(status);
+
+        try {
+          const res = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ question, provider: providerSel.value, model: modelInput.value }),
+          });
+          const reader = res.body.getReader();
+          const dec = new TextDecoder();
+          let buf = '';
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            let nl;
+            while ((nl = buf.indexOf('\n')) >= 0) {
+              const line = buf.slice(0, nl).trim();
+              buf = buf.slice(nl + 1);
+              if (!line) continue;
+              const ev = JSON.parse(line);
+              if (ev.type === 'step') {
+                status.lastChild.textContent = (STEP_LABEL[ev.node] || ev.node) + '…';
+              } else if (ev.type === 'answer') {
+                bubble.textContent = ev.answer;
+                renderSources(bubble, ev.sources);
+              } else if (ev.type === 'error') {
+                bubble.classList.add('chat-bubble-error');
+                bubble.textContent = 'Error: ' + ev.error;
+              }
+              log.scrollTop = log.scrollHeight;
+            }
+          }
+        } catch (err) {
+          bubble.classList.add('chat-bubble-error');
+          bubble.textContent = 'Request failed: ' + err;
+        } finally {
+          send.disabled = false;
+          q.focus();
+        }
+      });
+    </script>
+  </body>
+</html>
